@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>English</string>
+	<key>CFBundleExecutable</key>
+	<string>CloudSurround</string>
+	<key>CFBundleIconFile</key>
+	<string>Console.icns</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.cloudstudio.Surround71.driver</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Cloud Studio 7.1</string>
+	<key>CFBundlePackageType</key>
+	<string>BNDL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.1</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>CFPlugInFactories</key>
+	<dict>
+		<key>ae7387a6-36e4-4afa-8f7e-8d2b297b8ed1</key>
+		<string>CloudSurroundCreate</string>
+	</dict>
+	<key>CFPlugInTypes</key>
+	<dict>
+		<key>443ABAB8-E7B3-491A-B985-BEB9187030DB</key>
+		<array>
+			<string>ae7387a6-36e4-4afa-8f7e-8d2b297b8ed1</string>
+		</array>
+	</dict>
+</dict>
+</plist>

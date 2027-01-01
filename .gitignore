@@ -1,0 +1,11 @@
+.DS_Store
+.swiftpm/
+.build/
+*.app/
+*.driver/
+*.zip
+*.dSYM/
+*.bin
+*.a
+Source/Driver71/build/
+AI/
