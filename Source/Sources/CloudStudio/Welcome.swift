@@ -45,7 +45,7 @@ struct Welcome: View {
   ]
   private var ready: Bool { s.output != nil && s.hid?.link == 2 }
   private var title: String {
-    if !ready { return "重新检查连接" }
+    if !ready { return "稍后连接" }
     if choice == 1 && s.game.running { return "继续使用 7.1" }
     if choice == 1 && s.game.card == nil { return "查看安装方法" }
     return ["用耳机听歌", "开启游戏环绕", "开启视频环绕", "用耳机试听"][choice]
@@ -54,19 +54,16 @@ struct Welcome: View {
     if !ready { return "插上无线接收器，打开耳机，切到 2.4 GHz。连上后这里会自动更新。" }
     if choice == 1 && s.game.running { return "7.1 已开启。听普通歌曲想要更宽的声音，可以在听音模式里打开「给立体声加环绕」。" }
     if choice == 1 && s.game.card == nil { return "游戏环绕需要随附的 7.1 声卡，安装后就可以使用。" }
+    if choice == 1 && s.game.manualRouting { return "保持当前 Mac 输出。请在游戏里选择 Cloud Studio 7.1。" }
     return [
-      "将 Mac 输出设为耳机，关闭本应用的环绕和调音。Apple Music 可以直接播放自己的空间音频。",
+      "用耳机听原声，保留播放器自己的音效。",
       "暂时将 Mac 输出切到 Cloud Studio 7.1，停止时切回耳机。游戏里选 7.1 扬声器。系统询问麦克风权限时，请允许读取声卡。",
       "将 Mac 输出设为耳机，给视频加上环绕感。请允许系统音频录制，声音只在本机处理，不会保存。",
       "打开耳机麦克风，把声音只放给你听。选好声线后，再决定要不要送到通话里。",
     ][choice]
   }
   private func finishSetup(_ apply: Bool) {
-    if apply && !ready {
-      s.refresh()
-      s.poll()
-      return
-    }
+
     if apply && choice == 1 && s.game.running {
       UserDefaults.standard.set(true, forKey: "completedIntro15")
       s.page = 4
@@ -75,7 +72,7 @@ struct Welcome: View {
     }
     UserDefaults.standard.set(true, forKey: "completedIntro15")
     s.intro = false
-    guard apply else { return }
+    guard apply && ready else { return }
     s.message = ""
     switch choice {
     case 1:
@@ -103,8 +100,10 @@ struct Welcome: View {
         Label("Cloud Studio", systemImage: "waveform").font(
           .system(size: 18, weight: .bold, design: .rounded))
         Spacer()
-        Button("保留现有设置") { finishSetup(false) }.buttonStyle(.plain).foregroundStyle(subtle)
-          .keyboardShortcut(.cancelAction)
+        if ready {
+          Button("保留现有设置") { finishSetup(false) }.buttonStyle(.plain).foregroundStyle(subtle)
+            .keyboardShortcut(.cancelAction)
+        }
       }
       Spacer(minLength: 12)
       ZStack(alignment: .leading) {

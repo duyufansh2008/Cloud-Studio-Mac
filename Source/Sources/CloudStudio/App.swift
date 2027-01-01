@@ -74,11 +74,14 @@ import SystemAudioTap
           s.refresh()
           s.poll()
         }
-    }.defaultLaunchBehavior(.presented).defaultSize(width: 1050, height: 720).windowResizability(
+    }.defaultLaunchBehavior(.presented).defaultSize(width: 1050, height: 670).windowResizability(
       .contentMinSize
     )
     .commands {
       CommandGroup(replacing: .newItem) {}
+      CommandGroup(replacing: .help) {
+        Button("首次设置") { s.intro = true }.disabled(s.intro)
+      }
       CommandMenu("音频") {
         Button("刷新设备") {
           s.poll()
@@ -97,14 +100,7 @@ import SystemAudioTap
     ) {
       Text("Cloud III S  ·  " + s.link)
       Text("电量  " + s.battery)
-      Button("刷新电量") { s.poll() }.disabled(s.busy)
       Divider()
-      if s.game.running {
-        Button("停止 7.1") {
-          s.game.stop()
-          s.refresh()
-        }
-      }
       Button("显示 Cloud Studio") {
         NSApp.activate(ignoringOtherApps: true)
         if let w = NSApp.windows.first(where: { $0.title == "Cloud Studio" }) {
@@ -112,7 +108,9 @@ import SystemAudioTap
           w.makeKeyAndOrderFront(nil)
         }
       }
-      if s.active || s.monitoring || s.cinema.playing || s.game.running {
+      if s.active || s.monitoring || s.asking || s.cinema.playing || s.game.running
+        || s.game.requesting
+      {
         Button("停止软件处理") {
           s.cinema.stop()
           s.stopAudio()
@@ -150,6 +148,8 @@ import SystemAudioTap
   precondition(hxPacket(74, 20, 0, &b) == 0 && b[6] == 4 && b[7] == 176)
   precondition(hxPacket(11, 1, 0, &b) == 0 && b[6] == 1 && b[5] == 11)
   precondition(hxPacket(13, 0, 0, &b) == 0 && b[6] == 0 && b[5] == 13)
+  precondition(Set(sidebarOrder) == Set(pages.indices) && sidebarOrder.count == pages.count)
+  precondition(pages[4].0 == "听音模式")
   let simulated = Session()
   precondition(simulated.listening == .music)
   simulated.curve.stage.enabled = true
@@ -165,6 +165,20 @@ import SystemAudioTap
   simulated.game.running = false
   precondition(!simulated.listen(.game) && !simulated.listen(.space) && !simulated.listen(.music))
   precondition(!simulated.active && !simulated.game.running && !simulated.game.requesting)
+  if let fixture = ProcessInfo.processInfo.environment["CINEMA_TEST_DIR"] {
+    let base = URL(fileURLWithPath: fixture)
+    let media = base.appendingPathComponent("dual.mkv")
+    precondition(!simulated.acceptTrack([media]))
+    simulated.page = 4
+    precondition(!simulated.acceptTrack([base]) && !simulated.acceptTrack([media, media]))
+    precondition(simulated.acceptTrack([media]))
+    precondition(
+      simulated.cinema.loading && !simulated.cinema.playing && !simulated.active
+        && !simulated.game.requesting)
+    simulated.cinema.dismiss()
+    precondition(simulated.cinema.file == nil && !simulated.cinema.loading)
+    print("Local track drop, no autoplay, dismissal PASS")
+  }
   print("Listening modes and missing receiver PASS")
   let processor = Processor()
   for p in Curve.factory {
@@ -275,7 +289,7 @@ import SystemAudioTap
   #endif
   #if DEBUG
     if let dir = ProcessInfo.processInfo.environment["PREVIEW_DIR"] {
-      for i in 0...(pages.count + 2) {
+      for i in 0...(pages.count + 6) {
         let s = i > pages.count ? simulated : s
         s.intro = i == pages.count
         s.page = i % pages.count
@@ -285,16 +299,37 @@ import SystemAudioTap
         if i > pages.count {
           // Synthetic preview data only. No hardware, playback or saved preferences.
           s.message = ""
-          s.page = 4
+          let sample = i - pages.count
+          s.page = sample == 3 ? 0 : sample == 4 ? 2 : sample == 6 ? 1 : 4
           s.hid = HXState()
           s.hid?.link = 2
-          s.hid?.percent = -1
+          s.hid?.percent = 80
+          s.hid?.minutes = 30
+          s.hid?.prompt = 1
+          s.hid?.monitor = 0
+          s.virtual = AudioDevice(
+            id: 0, uid: "demo-virtual", name: "BlackHole 2ch", outputChannelCount: 2,
+            inputChannelCount: 2)
+          s.input = AudioDevice(
+            id: 0, uid: "test-input", name: modelName, outputChannelCount: 0, inputChannelCount: 1)
+          s.canRecord = true
+          s.gain = 0.7
+          s.inDefault = true
+          s.inMute = false
+          s.hasChannels = true
+          s.left = 0.3
+          s.right = 0.3
+          s.rate = 48000
+          s.change = VoiceChange(enabled: true, persona: LocalCharacter.available ? 0 : nil)
+
           s.output = AudioDevice(id: 0, uid: "demo", name: modelName, outputChannelCount: 2)
           s.canPlay = true
           s.volume = 0.3
           s.outMute = false
-          s.outDefault = i == pages.count + 2
-          s.active = s.outDefault
+          s.outDefault = sample != 1
+          s.active = sample == 2
+          if sample == 2 { s.curve.stage.matrix = 12 }
+          if sample == 6 { s.preset("均衡") }
           s.game.running = !s.outDefault
           s.game.routed = s.game.running
           s.game.inputKind = 2
@@ -303,9 +338,9 @@ import SystemAudioTap
           s.game.fieldLevels = [0.31, 0.37, 0.23, 0.09, 0.18, 0.17, 0.11, 0.13]
         }
         let view = NSHostingView(
-          rootView: MainView(s: s).frame(width: 1050, height: 720).environment(\.colorScheme, .dark)
+          rootView: MainView(s: s).frame(width: 1050, height: 670).environment(\.colorScheme, .dark)
         )
-        view.frame = NSRect(x: 0, y: 0, width: 1050, height: 720)
+        view.frame = NSRect(x: 0, y: 0, width: 1050, height: 670)
         view.layoutSubtreeIfNeeded()
         if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
           view.cacheDisplay(in: view.bounds, to: rep)

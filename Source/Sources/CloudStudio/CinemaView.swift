@@ -39,13 +39,10 @@ struct CinemaView: View {
         if player.loading { ProgressView().controlSize(.small) }
         Text(player.paused ? "已暂停" : player.status).font(.callout).foregroundStyle(subtle)
         Button("关闭") {
-          player.stop()
-          player.file = nil
-          player.tracks = []
-          player.duration = 0
+          player.dismiss()
         }
       }
-      if !player.tracks.isEmpty {
+      if player.tracks.count > 1 {
         Picker(
           "音轨",
           selection: Binding(
@@ -66,11 +63,6 @@ struct CinemaView: View {
             Image(systemName: player.playing && !player.paused ? "pause.fill" : "play.fill").frame(
               width: 20)
           }.disabled(player.chosen == nil || s.output == nil).help("播放或暂停")
-          Button {
-            player.stop()
-          } label: {
-            Image(systemName: "stop.fill")
-          }.disabled(!player.playing).help("停止")
           Text(time(scrubbing ?? player.position)).monospacedDigit()
           Slider(
             value: Binding(

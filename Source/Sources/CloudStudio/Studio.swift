@@ -9,11 +9,10 @@ let base = Color(red: 0.065, green: 0.067, blue: 0.083)
 let surface = Color(red: 0.113, green: 0.117, blue: 0.142)
 let pages = [
   ("我的耳机", "headphones"), ("声音偏好", "slider.vertical.3"), ("麦克风与变声", "mic.fill"),
-  ("耳机设置", "switch.2"),
-  ("听音模式", "waveform.circle.fill"), ("连接与帮助", "questionmark.circle"),
+  ("设置与帮助", "gearshape"), ("听音模式", "waveform.circle.fill"),
 ]
-let finishes = ["Red", "Black", "Blue", "White", "Pink", "Purple"]
-let colors: [Color] = [coral, .black, .blue, .white, .pink, .purple]
+// Keep the 1.x keyboard shortcuts even though the common modes now come first.
+let sidebarOrder = [0, 4, 1, 2, 3]
 struct Panel<Content: View>: View {
   var title: String
   @ViewBuilder var content: Content
@@ -87,16 +86,8 @@ struct Volume: View {
           Label("音量已同步", systemImage: "link").font(.caption).foregroundStyle(mint)
         } else if current {
           Text(mic ? "默认输入" : "默认输出").font(.caption).foregroundStyle(mint)
-        } else {
-          Button(mic ? "设为输入" : s.game.routed ? "停止环绕" : "设为输出") {
-            if !mic && s.game.routed {
-              s.game.stop()
-              s.refresh()
-            } else {
-              s.choose(mic)
-            }
-          }.controlSize(.small).disabled(
-            s.port(mic) == nil)
+        } else if s.port(mic) != nil && (mic || !s.game.routed) {
+          Button(mic ? "设为输入" : "设为输出") { s.choose(mic) }.controlSize(.small)
         }
       }
       HStack {
@@ -129,16 +120,26 @@ struct MainView: View {
   private var move: Animation? {
     reduced || CommandLine.arguments.contains("--check") ? nil : .easeOut(duration: 0.21)
   }
-  private let hints = [
-    "", "选择喜欢的听感，打开系统音效就能听到变化。", "选好声音，先自己听一听。", "让耳机记住你的习惯。", "选一种听法，声音会自动切换。", "检查连接，解决没有声音的问题。",
-  ]
+  private var hint: String {
+    switch s.page {
+    case 1:
+      if s.game.running { return s.game.withEQ ? "调整后，可在游戏中直接听到变化。" : "打开「使用我的调音」让游戏也用上这套声音。" }
+      if s.output == nil { return "可以先调好声音，连接耳机后再试听。" }
+      if s.cinema.playing { return "停止音轨播放后可以开启系统音效。" }
+      if !s.outDefault { return "请先将 HyperX 设为 Mac 的声音输出。" }
+      return s.active ? "拖动滑块就能听到变化。" : "打开系统音效，边听边调。"
+    case 2: return "选好声音，先自己听一听。"
+    case 4: return "选一种听法，声音会自动切换。"
+    default: return ""
+    }
+  }
   var body: some View {
     ZStack {
       if !s.intro || !loaded.isEmpty {
         workspace.opacity(s.intro ? 0 : 1).allowsHitTesting(!s.intro).accessibilityHidden(s.intro)
       }
       if s.intro { Welcome(s: s).background(base).transition(.opacity) }
-    }.frame(minWidth: 1000, maxWidth: .infinity, minHeight: 680, maxHeight: .infinity)
+    }.frame(minWidth: 1000, maxWidth: .infinity, minHeight: 620, maxHeight: .infinity)
       .background(base).preferredColorScheme(.dark).tint(coral).animation(move, value: s.intro)
   }
   var workspace: some View {
@@ -149,29 +150,16 @@ struct MainView: View {
         HStack(spacing: 14) {
           VStack(alignment: .leading, spacing: 4) {
             Text(pages[s.page].0).font(.system(size: 25, weight: .bold))
-            if s.page != 0 {
-              Text(s.page == 1 && s.game.running ? "到「听音模式」的更多设置里开启「使用我的调音」。" : hints[s.page])
-                .font(.callout).foregroundStyle(subtle).lineLimit(1)
-            }
+            if !hint.isEmpty { Text(hint).font(.callout).foregroundStyle(subtle).lineLimit(1) }
           }.id(s.page).transition(.opacity).animation(move, value: s.page)
           Spacer()
-          if s.cinema.playing && s.page != 4 { Button("暂停音轨") { s.cinema.pause() } }
-          if s.monitoring {
+          if s.monitoring && s.page != 2 {
             Button(s.virtualMode ? "停止通话输出" : "停止试听") { s.stopMic() }.tint(.orange)
           }
-          if s.page == 4 {
-            EmptyView()
-          } else if s.game.running {
-            Button {
-              s.page = 4
-            } label: {
-              Label("7.1 运行中", systemImage: "waveform").foregroundStyle(mint)
-            }.buttonStyle(.plain)
-            Button("停止 7.1") {
-              s.game.stop()
-              s.refresh()
-            }
-          } else {
+          if s.page == 1 && s.game.running {
+            Toggle("使用我的调音", isOn: Binding(get: { s.game.withEQ }, set: { s.game.withEQ = $0 }))
+              .toggleStyle(.switch)
+          } else if s.page == 1 && s.output != nil && !s.cinema.playing && !s.game.requesting {
             HStack(spacing: 9) {
               Text("系统音效").fontWeight(.medium)
               Toggle(
@@ -214,7 +202,6 @@ struct MainView: View {
                   case 2: VoiceView(s: s)
                   case 3: SettingsView(s: s)
                   case 4: ListeningView(s: s)
-                  case 5: InfoView(s: s)
                   default: overview
                   }
                 }.padding(.horizontal, 28).padding(.bottom, 24)
@@ -230,6 +217,7 @@ struct MainView: View {
       }
       .animation(move, value: s.page)
     }
+    .dropDestination(for: URL.self) { urls, _ in s.acceptTrack(urls) }
     .alert("开启系统音效？", isPresented: $audioPermission) {
       Button("取消", role: .cancel) {}
       Button("开启") { s.startAudio() }
@@ -264,7 +252,8 @@ struct MainView: View {
       Text("CLOUD  III  S").font(.system(size: 10, weight: .bold)).tracking(1.8).foregroundStyle(
         subtle
       ).padding(.leading, 12).padding(.bottom, 6)
-      ForEach(pages.indices, id: \.self) { j in
+      ForEach(sidebarOrder, id: \.self) { j in
+        if j == 3 { Divider().padding(.vertical, 8) }
         Button {
           s.page = j
           s.message = ""
@@ -293,25 +282,18 @@ struct MainView: View {
           .foregroundStyle(mint)
         Meter(level: s.peak).padding(.bottom, 10)
       }
-      Button {
-        s.intro = true
-      } label: {
-        Label("快速设置", systemImage: "wand.and.stars").font(.callout.weight(.medium)).padding(
-          .vertical, 9)
-      }.buttonStyle(.plain).keyboardShortcut("?", modifiers: .command)
+      if s.cinema.playing && s.page != 4 {
+        Button(s.cinema.paused ? "继续播放" : "暂停播放") { s.cinema.pause() }.padding(.bottom, 8)
+      }
       Divider().padding(.bottom, 10)
       HStack(spacing: 8) {
         Circle().fill(s.hid?.link == 2 ? mint : .orange).frame(width: 7, height: 7)
         Text(s.link).font(.callout)
         Spacer()
-        Button {
-          s.poll()
-          s.refresh()
-        } label: {
-          Image(systemName: "arrow.clockwise")
-        }.buttonStyle(.plain).disabled(s.busy).help("刷新连接状态")
+        if let percent = s.hid?.percent, percent >= 0 {
+          Text(s.battery).monospacedDigit().foregroundStyle(subtle).font(.callout)
+        }
       }
-      Text("独立开发   ·   1.7").font(.caption).foregroundStyle(subtle).padding(.top, 3)
     }.padding(.horizontal, 16).padding(.bottom, 22).frame(width: 206).background(
       .white.opacity(0.025))
   }
@@ -332,22 +314,26 @@ struct MainView: View {
               s.hid?.source == 3 ? "USB 本体" : "2.4 GHz",
               systemImage: s.hid?.source == 3
                 ? "cable.connector" : "antenna.radiowaves.left.and.right")
-            Text("·")
-            Text(s.link)
-            Text("·")
-            Label(s.battery, systemImage: batteryIcon)
-          }.font(.callout).foregroundStyle(subtle)
-          Spacer().frame(height: 8)
-          HStack(spacing: 10) {
-            ForEach(finishes.indices, id: \.self) { i in
-              Button {
-                finish = finishes[i]
-              } label: {
-                Circle().fill(colors[i]).frame(width: 15, height: 15).padding(3).overlay(
-                  Circle().stroke(
-                    finish == finishes[i] ? .white : .white.opacity(0.15), lineWidth: 1.4))
-              }.buttonStyle(.plain).help(["红黑", "黑色", "蓝黑", "白色", "粉白", "紫白"][i])
+            if let percent = s.hid?.percent, percent >= 0 {
+              Text("·")
+              Label(s.battery, systemImage: batteryIcon).foregroundStyle(mint)
+            } else {
+              Text("·")
+              Text(s.link)
             }
+          }.font(.callout).foregroundStyle(subtle)
+          if s.hid?.link == 2 && s.hid?.source != 3 {
+            HStack(spacing: 8) {
+              let mode =
+                s.game.running
+                ? "游戏 7.1"
+                : s.active
+                  ? (s.curve.stage.enabled ? "影音空间" : "我的调音") : s.outDefault ? "音乐原声" : "正在使用其他输出"
+              Image(systemName: "waveform")
+              Text(mode)
+            }.font(.callout.weight(.medium)).foregroundStyle(mint).padding(.horizontal, 12).padding(
+              .vertical, 7
+            ).background(mint.opacity(0.09), in: Capsule())
           }
         }.padding(.leading, 28)
         Spacer()
@@ -360,60 +346,48 @@ struct MainView: View {
         }
       }
     }.frame(height: 231).animation(move, value: finish)
-    HStack(spacing: 14) {
-      ForEach([4, 2, 1], id: \.self) { i in
-        let ink =
-          i == 4
-          ? mint
-          : (i == 2
-            ? Color(red: 0.8, green: 0.64, blue: 1) : Color(red: 0.47, green: 0.73, blue: 1))
-        Button {
-          s.page = i
-        } label: {
-          HStack(spacing: 12) {
-            Image(
-              systemName: i == 4
-                ? "waveform.circle.fill" : i == 2 ? "waveform.and.mic" : "slider.vertical.3"
-            ).font(.system(size: 20)).foregroundStyle(ink).frame(width: 31)
-            VStack(alignment: .leading, spacing: 5) {
-              Text(i == 2 ? "试试变声" : pages[i].0).font(.system(size: 14, weight: .semibold))
-              Text(
-                i == 4
-                  ? "音乐、电影与游戏"
-                  : i == 2 ? (LocalCharacter.available ? "四种 AI 声线" : "实时试听") : "调整喜欢的音色"
-              ).font(.caption)
-                .foregroundStyle(subtle)
-            }
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(subtle)
-          }.padding(15).background(
-            LinearGradient(
-              colors: [ink.opacity(0.105), surface], startPoint: .leading, endPoint: .trailing),
-            in: RoundedRectangle(cornerRadius: 15)
-          ).contentShape(Rectangle())
-        }.buttonStyle(TouchCard())
-      }
-    }
-    HStack(spacing: 16) {
-      Panel("") { Volume(s: s) }
-      Panel("") { Volume(s: s, mic: true) }
-    }
-    Panel("左右声道") {
-      HStack(spacing: 20) {
-        ForEach(1...2, id: \.self) { n in
-          Text(n == 1 ? "左" : "右").foregroundStyle(subtle)
-          Slider(
-            value: Binding(get: { n == 1 ? s.left : s.right }, set: { s.adjust($0, false, n) }),
-            in: 0...1
-          ).disabled(!s.hasChannels)
-          Text("\(Int(((n==1 ? s.left:s.right)*100).rounded()))%").monospacedDigit().frame(
-            width: 40)
+    if s.hid?.link != 2 || s.hid?.source == 3 {
+      Panel("") {
+        HStack(spacing: 16) {
+          Image(systemName: "antenna.radiowaves.left.and.right").font(.title).foregroundStyle(coral)
+            .frame(width: 48, height: 48).background(
+              coral.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+          VStack(alignment: .leading, spacing: 6) {
+            Text(s.output == nil ? "连接无线接收器" : "打开耳机").font(.headline)
+            SmallText(
+              s.output == nil
+                ? "把接收器插入 Mac，打开耳机并切到 2.4 GHz。连上后这里会自动更新。" : "把耳机切换到 2.4 GHz，连接后就能调整音量和提示音。")
+          }
         }
-        Button("同步") {
-          let v = min(s.left, s.right)
-          s.adjust(v, false, s.left > s.right ? 1 : 2)
-        }.disabled(!s.hasChannels).help("将较响的声道调低至另一侧音量")
       }
+    }
+    if s.output != nil || s.input != nil {
+      HStack(spacing: 16) {
+        if s.output != nil { Panel("") { Volume(s: s) } }
+        if s.input != nil { Panel("") { Volume(s: s, mic: true) } }
+      }
+    }
+    if s.hid?.link == 2 && s.hid?.source != 3 { HeadsetOptions(s: s) }
+    if s.hasChannels {
+      DisclosureGroup("左右声道") {
+        HStack(spacing: 20) {
+          ForEach(1...2, id: \.self) { n in
+            Text(n == 1 ? "左" : "右").foregroundStyle(subtle)
+            Slider(
+              value: Binding(get: { n == 1 ? s.left : s.right }, set: { s.adjust($0, false, n) }),
+              in: 0...1
+            ).disabled(!s.hasChannels)
+            Text("\(Int(((n==1 ? s.left:s.right)*100).rounded()))%").monospacedDigit().frame(
+              width: 40)
+          }
+          if abs(s.left - s.right) > 0.001 {
+            Button("同步") {
+              let v = min(s.left, s.right)
+              s.adjust(v, false, s.left > s.right ? 1 : 2)
+            }.help("将较响的声道调低至另一侧音量")
+          }
+        }.padding(.top, 10)
+      }.padding(.horizontal, 8)
     }
   }
 }

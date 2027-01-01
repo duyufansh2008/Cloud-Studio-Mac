@@ -10,7 +10,7 @@ import SystemAudioTap
   setbuf(stdout, nil)
   func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
   s.refresh()
-  s.page = 5
+  s.page = 3
   guard s.outDefault || CommandLine.arguments.contains("--mic-only"), s.rate == 48000,
     s.output != nil, s.input != nil
   else {

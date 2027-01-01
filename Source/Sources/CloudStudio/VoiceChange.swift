@@ -34,9 +34,10 @@ struct ChangeView: View {
   }
   private var destination: String {
     if s.asking { return "正在准备麦克风…" }
+    if s.input == nil { return "连接耳机后可以试听或用于通话。" }
     if s.virtualMode { return "在游戏或聊天应用里，将麦克风选为 BlackHole 2ch。" }
     if s.virtual == nil { return "只有你能听见。安装 BlackHole 2ch 后可以在通话里用。" }
-    return "只有你能听见。试着说「左边有人，我们一起走」。"
+    return "只有你能听见。"
   }
   private func original() {
     var v = self.v
@@ -48,60 +49,61 @@ struct ChangeView: View {
     Panel("") {
       HStack(spacing: 10) {
         Text("选一种声线").font(.system(size: 17, weight: .semibold))
-        Text("AI 变声").foregroundStyle(mint).font(.caption.weight(.semibold)).padding(.horizontal, 8)
-          .padding(.vertical, 4).background(mint.opacity(0.10), in: Capsule())
         Spacer()
-        Button {
-          if v.enabled && s.virtualMode && (s.monitoring || s.asking) {
-            confirm = true
-          } else {
-            original()
-          }
-        } label: {
-          Label(v.enabled ? "切回原声" : "正在使用原声", systemImage: "mic.fill")
-        }.disabled(!v.enabled)
-      }
-      HStack(spacing: 11) {
-        ForEach(0..<4, id: \.self) { i in
-          let active = v.neural == i
-          let ink = inks[i]
+        if v.enabled {
           Button {
-            var next = v
-            next.persona = i
-            next.enabled = true
-            if next.neural != v.neural { next.tune = 0 }
-            s.selectVoice(next)
+            if v.enabled && s.virtualMode && (s.monitoring || s.asking) {
+              confirm = true
+            } else {
+              original()
+            }
           } label: {
-            VStack(alignment: .leading, spacing: 8) {
-              HStack {
-                Text(names[i]).font(.system(size: 18, weight: .bold))
-                Spacer()
-                if active {
-                  Image(systemName: "checkmark.circle.fill").foregroundStyle(ink).font(.title3)
-                }
-              }
-              Text(lines[i]).font(.callout).foregroundStyle(.white.opacity(0.72))
-              SoundArt(tint: ink, variant: i).frame(height: 39).padding(.top, 3)
-            }.padding(15).frame(maxWidth: .infinity)
-              .background(
-                LinearGradient(
-                  colors: [ink.opacity(active ? 0.24 : 0.115), ink.opacity(0.045)],
-                  startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: RoundedRectangle(cornerRadius: 15)
-              )
-              .overlay(
-                RoundedRectangle(cornerRadius: 15).stroke(
-                  ink.opacity(active ? 0.96 : 0.18), lineWidth: 1.4)
-              ).contentShape(Rectangle())
-          }.buttonStyle(TouchCard()).accessibilityAddTraits(active ? .isSelected : []).disabled(
-            !s.bankReady)
+            Label("切回原声", systemImage: "mic.fill")
+          }
+        } else {
+          Text("原声").foregroundStyle(subtle).font(.callout)
         }
-      }.animation(reduced ? nil : .easeOut(duration: 0.18), value: v.neural)
-      if !LocalCharacter.available {
-        SmallText("六种基础变声可以直接使用。上方四种 AI 声线需要先运行下载包中的「构建 AI 版.command」。")
-      } else if !s.bankReady {
+      }
+      if LocalCharacter.available && s.bankReady {
+        HStack(spacing: 11) {
+          ForEach(0..<4, id: \.self) { i in
+            let active = v.neural == i
+            let ink = inks[i]
+            Button {
+              var next = v
+              next.persona = i
+              next.enabled = true
+              if next.neural != v.neural { next.tune = 0 }
+              s.selectVoice(next)
+            } label: {
+              VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                  Text(names[i]).font(.system(size: 18, weight: .bold))
+                  Spacer()
+                  if active {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(ink).font(.title3)
+                  }
+                }
+                Text(lines[i]).font(.callout).foregroundStyle(.white.opacity(0.72))
+                SoundArt(tint: ink, variant: i).frame(height: 39).padding(.top, 3)
+              }.padding(15).frame(maxWidth: .infinity)
+                .background(
+                  LinearGradient(
+                    colors: [ink.opacity(active ? 0.24 : 0.115), ink.opacity(0.045)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing),
+                  in: RoundedRectangle(cornerRadius: 15)
+                )
+                .overlay(
+                  RoundedRectangle(cornerRadius: 15).stroke(
+                    ink.opacity(active ? 0.96 : 0.18), lineWidth: 1.4)
+                ).contentShape(Rectangle())
+            }.buttonStyle(TouchCard()).accessibilityAddTraits(active ? .isSelected : []).disabled(
+              !s.bankReady)
+          }
+        }.animation(reduced ? nil : .easeOut(duration: 0.18), value: v.neural)
+      } else if LocalCharacter.available {
         HStack {
-          SmallText("首次使用需下载声线包，约 42 MB。下载后离线可用。")
+          SmallText("下载御姐、萝莉、正太、青年四种 AI 声线，约 42 MB。")
           Spacer()
           if let n = s.download {
             ProgressView(value: Double(n), total: 5).frame(width: 130)
@@ -131,23 +133,29 @@ struct ChangeView: View {
         }
       }
       Divider()
-      HStack(spacing: 14) {
-        Picker("谁能听见", selection: $s.virtualMode) {
-          Text("自己试听").tag(false)
-          Text("用于通话").tag(true)
-        }.pickerStyle(.segmented).labelsHidden().frame(width: 208).disabled(
-          s.asking || s.monitoring || s.virtual == nil)
-        if s.monitoring { Meter(level: s.micPeak) } else { Spacer() }
-        Button {
-          if s.asking || s.monitoring { s.stopMic() } else { s.startMic() }
-        } label: {
-          Label(action, systemImage: s.monitoring || s.asking ? "stop.fill" : "play.fill").frame(
-            minWidth: 95)
-        }.buttonStyle(.borderedProminent).controlSize(.large).disabled(
-          !s.asking && !s.monitoring
-            && (s.input == nil || (s.virtualMode ? s.virtual == nil : s.output == nil)
-              || (v.neural != nil && !s.bankReady))
-        )
+      if s.input != nil || s.asking || s.monitoring {
+        HStack(spacing: 14) {
+          if s.virtual != nil {
+            Picker("谁能听见", selection: $s.virtualMode) {
+              Text("自己试听").tag(false)
+              Text("用于通话").tag(true)
+            }.pickerStyle(.segmented).labelsHidden().frame(width: 208).disabled(
+              s.asking || s.monitoring)
+          } else {
+            Text("自己试听")
+          }
+          if s.monitoring { Meter(level: s.micPeak) } else { Spacer() }
+          Button {
+            if s.asking || s.monitoring { s.stopMic() } else { s.startMic() }
+          } label: {
+            Label(action, systemImage: s.monitoring || s.asking ? "stop.fill" : "play.fill").frame(
+              minWidth: 95)
+          }.buttonStyle(.borderedProminent).controlSize(.large).disabled(
+            !s.asking && !s.monitoring
+              && (s.input == nil || (s.virtualMode ? s.virtual == nil : s.output == nil)
+                || (v.neural != nil && !s.bankReady))
+          )
+        }
       }
       SmallText(destination)
       if s.hid?.mic == 1 { SmallText("耳机麦克风已静音，按一下耳机上的麦克风键再说话。") }
@@ -158,13 +166,7 @@ struct ChangeView: View {
           Button("取消静音") { s.muted(true, false) }
         }
       }
-      if s.hid?.monitor == 1 && !s.virtualMode {
-        HStack {
-          SmallText("耳机正在回放原声。关掉它，试听时就不会听见两重声音。")
-          Spacer()
-          Button("关闭回放…") { s.pending = .monitor(false) }.disabled(!s.ready)
-        }
-      }
+      if s.hid?.monitor == 1 && !s.virtualMode { SmallText("关掉下方的「听到自己」，可以避免试听时听到两重声音。") }
       DisclosureGroup("调整声线和试听音量", isExpanded: $custom) {
         VStack(spacing: 12) {
           if v.neural != nil {
@@ -184,15 +186,7 @@ struct ChangeView: View {
             .switch)
         }.padding(.top, 10)
       }.foregroundStyle(.white.opacity(0.85))
-      HStack {
-        Text("声音只在这台 Mac 上处理。AI 声线供个人非商业体验。").font(.caption).foregroundStyle(subtle)
-        Spacer()
-        Link(
-          "使用说明",
-          destination: URL(
-            string: "https://sites.google.com/site/shinnosuketakamichi/research-topics/jvs_corpus")!
-        ).font(.caption)
-      }
+      if LocalCharacter.available { SmallText("AI 声线在本机处理，仅供个人非商业使用。") }
     }.alert("让对方听到你的原声？", isPresented: $confirm) {
       Button("取消", role: .cancel) {}
       Button("切回原声") { original() }

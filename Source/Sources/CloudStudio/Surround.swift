@@ -131,8 +131,13 @@ enum GameLane {
   private(set) var linked = false
   @ObservationIgnored private var relay: VolumeRelay?
   var useDefault = false
+  var manualRouting = false {
+    didSet { if persist { UserDefaults.standard.set(manualRouting, forKey: "manualRouting18") } }
+  }
   var routed = false
-  var lowDelay = true
+  var lowDelay = true {
+    didSet { if persist { UserDefaults.standard.set(lowDelay, forKey: "gameLowDelay18") } }
+  }
   var withEQ = true { didSet { applyEQ() } }
   var levels = Array(repeating: 0.0, count: 10)
   var lastInput = Array(repeating: 0.0, count: 10)
@@ -165,7 +170,11 @@ enum GameLane {
     !CommandLine.arguments.contains("--live-check") && !CommandLine.arguments.contains("--check")
   }
   init() {
-    if persist { expandStereo = UserDefaults.standard.bool(forKey: "expandMusic15") }
+    if persist {
+      expandStereo = UserDefaults.standard.bool(forKey: "expandMusic15")
+      manualRouting = UserDefaults.standard.bool(forKey: "manualRouting18")
+      lowDelay = UserDefaults.standard.object(forKey: "gameLowDelay18") as? Bool ?? true
+    }
     if let saved = UserDefaults.standard.array(forKey: "eightLevels") as? [Double],
       saved.count == 8, saved.allSatisfy({ (-24...0).contains($0) })
     {

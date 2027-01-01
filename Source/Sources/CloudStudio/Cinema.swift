@@ -176,13 +176,12 @@ enum Decoder {
   private var node: AVAudioPlayerNode?
   private var remaining = 0
   private var finished = false
-  func select() {
-    let panel = NSOpenPanel()
-    panel.canChooseDirectories = false
-    panel.allowsMultipleSelection = false
-    panel.prompt = "读取音轨"
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-    load(url)
+  func dismiss() {
+    stop()
+    file = nil
+    tracks = []
+    duration = 0
+    status = ""
   }
   func load(_ url: URL) {
     stop()
